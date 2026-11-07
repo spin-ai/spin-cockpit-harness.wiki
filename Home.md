@@ -52,6 +52,7 @@ Chat 说一句话
 ## 继续阅读
 
 - [工作流](Workflow)
+- [界面与流程](#/wiki/gallery)
 - [架构](Architecture)
 - [Agent 与执行适配器](Agents)
 - [Super Agent / Mission](Super-Agent)
