@@ -1,6 +1,8 @@
 # 架构
 
-## 进程模型
+> 一个桌面应用同时管任务、会话、终端、Agent 子进程和预览，最容易写成“什么都在 main.js 里”。这里的边界是：谁持有状态，谁执行，谁只读。
+
+## 先看一张全景
 
 ![全景架构](https://raw.githubusercontent.com/spin-ai/spin-cockpit-harness/main/public/wiki/architecture.png)
 
@@ -10,6 +12,16 @@
 - **Renderer** 只通过 IPC 读状态、发 action，不直接持有子进程或访问文件系统。
 - **Executor** 是 dsh ACP / node-pty / git worktree / webview CDP 的边界。
 
+## 为什么不是“一个大的 main.js”
+
+如果 renderer 直接读数据库、直接起子进程，会立刻遇到三个问题：
+
+1. 状态有两个写入方，刷新 / 广播时谁赢？
+2. 窗口关掉后子进程谁收尸？
+3. 插件和 Agent 拿到了 filesystem / shell，边界在哪里？
+
+所以现在只有一个可变状态源：
+
 - **main** 持有唯一可变状态：任务、run、消息、会话、项目、设置、审批。
 - **renderer** 不直接读写数据库，所有写操作走 `harness.action`。
 - **pty** 只负责真实终端；Chat 的 ACP run 是独立子进程。
@@ -17,22 +29,33 @@
 
 ## 数据
 
-SQLite 是唯一事实来源，主要表：
+`harness.db` 是唯一事实来源，主要表：
 
 | 表 | 内容 |
 |---|---|
-| `todos` | 任务、状态、项目、cwd、确认标记 |
+| `todos` | 任务、状态、项目、cwd、确认标记；Mission 复用 `kind` / `mission_state` |
 | `runs` | 每次执行、状态、耗时、worktree、错误分类 |
 | `threads` | Chat 会话；消息宿主 |
 | `messages` | user / agent / tool / system，含投递回执与元素上下文 |
-| `runs` / `artifacts` | 产物与文件引用 |
+| `delegations` / `mission_plans` | Mission 的委派合同与计划 revision |
 | `projects` / `hosts` / `agents` | 项目、主机、执行体 |
 | `settings` | 用户设置（主题、模型、dsh 路径、并发等） |
-| `inbox` / `events` | 通知与审计事件 |
+| `events` | 审计事件 |
 
 ![数据模型](https://raw.githubusercontent.com/spin-ai/spin-cockpit-harness/main/public/wiki/data-model.png)
 
-*图：Thread / Todo / Run / Message / Artifact 的关系；消息宿主是 thread。*
+*图：Thread / Todo / Run / Message / Artifact 的关系；消息宿主是 thread，不是 todo。*
+
+### 三套库，删掉一个不会带走另外两套
+
+| 库 | 内容 | 是否可重建 |
+|---|---|---|
+| `harness.db` | 任务 / run / 会话 / 项目 / 设置 / 审批 / 事件 | 否，是唯一事实源 |
+| `kb.db` + `pages/` + `sources/` | 知识库索引、页面正文、引用快照 | 是，正文在文件里，索引丢了重扫 |
+| `memory/mem.db` | 四层记忆、note、注入台账、transcript 索引 | 是，启动对账可补 |
+| `persona/persona.db` | 人物事实、`measures`、依据 | 是，删了只是重建画像 |
+
+边界见 [记忆与 Dream](Memory)、[知识库](Knowledge) 与 [人物画像与记忆语义](Persona)。
 
 ## 一次 run 的执行链路
 
@@ -47,12 +70,12 @@ send(threadId, text)
       → new AcpClient({ cwd, bin })
       → initialize → session/new → configure → prompt
       → session/update → handleUpdate → messages
-  → run completed → todo in_review → inbox
+  → run completed → todo in_review → 待处理
 ```
 
 ![调度器](https://raw.githubusercontent.com/spin-ai/spin-cockpit-harness/main/public/wiki/scheduler.png)
 
-*图：tick() 如何按全局 / 主机 / Agent / 同 cwd 约束放行 run。*
+*图：tick() 如何按全局 / 主机 / Agent / 同 cwd 约束放行 run；排队原因落在 run 上。*
 
 ## 关键模块
 
@@ -64,6 +87,9 @@ send(threadId, text)
 | `electron/worktree.mjs` | git worktree 创建与清理 |
 | `electron/plugins/host.mjs` | 插件加载、权限、命令、MCP bridge |
 | `electron/preview.mjs` | 预览窗口、CDP、元素拾取 |
+| `electron/knowledge/index.mjs` | 资料解析 / 索引 / 混合检索 |
+| `electron/memory/index.mjs` | 四层记忆 / 打分注入 / Dream |
+| `src/office/model.ts` | State → OfficeModel（纯函数，舞台只读） |
 | `src/components/TaskChat.tsx` | Chat / 投递回执 / 元素上下文 |
 | `src/components/TaskPane.tsx` | TODO 看板与行内操作 |
 | `src/components/TerminalPanel.tsx` | pty、标签、拆分、预览标签 |
@@ -78,5 +104,10 @@ send(threadId, text)
 
 ## 继续阅读
 
+- [场景与办公室](Office)：真实状态怎样落成舞台，却不反过来驱动调度。
+- [五个技术难点](Tech)：五件事的判据与现状，决定精力怎么分配。
+- [记忆与 Dream](Memory)：四层、打分注入与只提建议的 Dream。
+- [知识库](Knowledge)：资料 / 页面共用检索，写入侧分权。
 - [设计取舍与踩坑](Design-Notes)：为什么不是 TUI / IDE、为什么用 ACP、16 条已踩的坑。
+- [人物画像与记忆语义](Persona)：四种「忘」（失效 / 衰减 / 到期 / 合并）、可观测特征与事实的分界。
 - [Super Agent / Mission](Super-Agent)：Mission、Plan、Delegation 与 MCP 编排。

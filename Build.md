@@ -5,6 +5,7 @@
 ```sh
 npm install
 npm run dev          # Vite + Electron
+npm run docs:dev     # 文档站（GitHub Pages 同款，:5198）
 # 或
 npm run build && npm start
 ```
@@ -93,10 +94,14 @@ macos-14 / ubuntu-24.04 / windows-2022
   upload artifacts
 ```
 
+`.github/workflows/pages.yml` 单独负责文档站：`resources/wiki/**`、`src/wiki/**`、`site/**` 或 `CHANGELOG.md` 有改动时触发，跑 `npm run docs:build` 并把 `dist-pages/` 部署到 GitHub Pages。
+
 ## 常用命令
 
 ```sh
 npm run smoke:dsh     # 内置 dsh 冒烟
 npm run typecheck     # tsc --noEmit
+npm run docs:build    # GitHub Pages → dist-pages/
+npm run wiki:publish  # resources/wiki/*.md → GitHub Wiki
 node scripts/e2e-smoke.mjs  # UI 冒烟（需要调试端口）
 ```
