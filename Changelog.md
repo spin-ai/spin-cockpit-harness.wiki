@@ -10,6 +10,7 @@
 - **`publish-wiki.mjs` 补齐 `Gallery.md` / `LLM-Wiki.md`**：以前 `#/wiki/gallery`、`#/wiki/llm-wiki` 在 GitHub Wiki 上是死链，现在一并发布；新页同时登记进 `src/wiki/pages.ts` 与侧栏；`<figure><img>` 的相对图片地址也会像 Markdown 图片一样改写回 raw 地址
 - **GitHub Pages 首页重排为「五 + 五」**：五个主打特性（多智能体终端 / Super Agent 编排 / 场景与办公室 / 知识库 / 记忆与人物画像）与五个技术难点（解析 / 编排 / 整理 / 记忆 / 画像）；每个难点写「难在哪 / 做到什么算做到 / 现在到哪了」，口径以 `docs/arch/ARCH-key-tech.md` 为准；下方五张一一对应的封面截图，新增 `cover-office.png` / `cover-memory.png`（由 `scripts/article-images/render-pages-covers.cjs` 生成，与既有封面同一版式）；版本号改为从 `package.json` 读取，标签补 `three.js`
 - **Wiki 补齐「五个技术难点」页**：`resources/wiki/tech.md`（解析 / 编排 / 整理 / 记忆 / 画像：难在哪、判据、现状、明确不做）；首页从「三大能力 + 补充」改成「五个主打特性」并换成五张封面；`plugins.md` 更新 MCP 工具矩阵（wiki / knowledge / memory / persona）与建议队列 / 人工结论，`llm-wiki.md` 补「写入闸门」，`design-notes.md` 把 `sql.js` 订正为 `node:sqlite`，`build.md` 补 Pages 部署
+- **新增隐私守卫**：`npm run verify:privacy` 扫描「已跟踪 + 未忽略的新文件」里的真实微信账号 / 手机号 / 个人邮箱 / 本机绝对路径 / 私钥，命中时只打印打码片段，不进 CI 日志；已接入 `build.yml`；同时把主机表单里的用户名 / 本机 cwd 占位符改成通用值
 
 ### Added（场景 · 场景库卡片管理）
 - **场景库卡片就地增删改查**：`⋯` 菜单里 `重命名 / 复制一份 / 复制为 JSON / 删除`，原来的占位提示换成真实操作；标题双击也能改名（Enter 提交、Esc 取消、失焦提交）

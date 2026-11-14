@@ -103,5 +103,6 @@ npm run smoke:dsh     # 内置 dsh 冒烟
 npm run typecheck     # tsc --noEmit
 npm run docs:build    # GitHub Pages → dist-pages/
 npm run wiki:publish  # resources/wiki/*.md → GitHub Wiki
+npm run verify:privacy # 真实账号 / 手机号 / 邮箱 / 本机路径 / 密钥
 node scripts/e2e-smoke.mjs  # UI 冒烟（需要调试端口）
 ```
