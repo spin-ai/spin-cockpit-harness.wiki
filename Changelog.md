@@ -4,6 +4,333 @@
 
 ## [Unreleased]
 
+### Fixed（空态字号：只修漏掉的那一处，不改 Chat 自己的字号）
+- **回滚窄 Chat 的字号下调整块**：终端页左栏里的 Chat 恢复到照搬 DeepSeek 的 14/24、空态标题 20px；窄了就收内容列与间距，不另开一套字号（`@container` 下调整块已删除）
+- **只保留一处真实 bug 修复**：`.chat-pane .chat-scroll > .chat-empty b` → `> b`（`p` 同理）。之前 20px 的空态标题字号漏到了建议卡片的 `b` 上，所以「实现功能 / 审查改动」比卡片说明大一圈；修正后建议卡回到 12.5 / 11
+
+### Changed（终端页再收一轮：一行 chrome、左栏更宽、右栏默认收起）
+- **任务头两行 → 一行**：状态筛选从 5 个 chip 收成 `全部 ▾` 下拉，和搜索 / 范围 chip 同一行；列表 / 看板进 `⋯`（`row-menu-label` + select），任务头现在只有 28px
+- **左栏默认 360**（可拖 240–560，存储键 `cmh.layout.todoW.v2`）：Chat 的 composer 在 360 下不再被挤成三行
+- **右栏（文件 / 会话 / Git）默认收起**：默认 `collapsed.files = true`（键 `cmh.layout.collapsed.v2`），终端主面吃满剩余宽度（实测 1120px）；需要时点右侧「文件」窄条展开
+- **Chat 头只剩 `Chat ⋯ ⤢ ⌃`**：「历史」「进展」收进 `⋯`——菜单里是「历史会话」列表（带条数，当前会话高亮）和「全局进展 N」开关；删掉旧的行内 popover（`.chat-history*`）样式
+
+### Changed（终端页降密度：只留动作，其余进 ⋯ / 空态）
+- **任务行快捷操作 7 → 2**：行内只保留当前状态的那一个主动作（派活 / 确认 / 停止 / 撤销确认）+ `⋯`；详情 / 编辑 / 问清楚 / 多 Agent 并行 / 重试 / 续跑 全部进 `RowMenu`（Mission 行同理）
+- **Chat 头只留一格动作**：删掉「＋ 新任务」和重复的状态 pill（状态在下面 thread bar 已经是唯一一份），头行变成 `Chat · 历史 · 进展 · ⤢ · ⌃`；空会话时入口放到空态里（一行提示 + 一个「新建会话」）
+- **composer 从 3 行回到 2 行**：「发送前预览分派」「工具与思考」收进 `⋯`（窄面板下不再挤出第三行），行内只留 Agent / 项目 / 模型 / 只聊 / 发送
+- **runbar 只剩事实**：`run id · #任务 · 状态 · 用时`；「同一份状态：TODO 行 / Chat / 会话 / 终端标签」四个跳转 chip 和 `.rb-chip` 样式一起下线（三块已经同屏可见，不需要跳转）
+- **项目列表不再写 0**：只有 `>0` 才渲染计数，13 个项目时不再一排 0 噪声
+
+
+### Changed（聊天窗口 M5：重试这一轮）
+- **助手消息可重试**：新增 `botRetry({ turnId })` —— 复用那一轮的原话与所在会话重跑一轮，原轮不改写，用 `trigger.kind = "retry" | ref = 原轮 id` 指回（不加列）；消息动作行第 4 个常驻图标是「重试这一轮」（复制 / 引用 / 分支 / 重试，仍 ≤4）（REQ-bot-chat SR-Chat-05）
+- `preview-bot.mjs` 增 2 条断言：图标在 / 点了带 turnId 调 `botRetry`
+
+### Changed（聊天窗口 M4：阅读位置）
+- **切走再回来接着读**：滚动停 500ms 采样一次 `{ turnId, offset }`，落进 `bot_ui.scroll`（单行写、贴底时不算）；重进同一 bot / 会话时把那一轮放回同一视口位置，找不到就落到最新（REQ-bot-chat SR-Chat-04）
+- `preview-bot.mjs` 增 2 条断言：滚动 500ms 落盘 turnId+offset / 切回来那一轮在 ±120px 内回到原位
+
+### Changed（聊天窗口 M3：草稿 / 首字延迟 / Esc 停止）
+- **草稿不再随会话消失**：新增 `bot_ui` 表（`k / draft / scroll / updated_at` + `saveBotUi` 单行写），渲染层输入 500ms 节流落盘，切 bot / 切会话自动取回（REQ-bot-chat SR-Chat-03）
+- **首字延迟可见**：`bots().reply()` 把 `res.ttft` 落进 `cost.ttftMs`，消息用量行显示「· 首字 0.8s」（SR-Chat-07）
+- **Esc 停止**：聊天面按 Esc = 停止当前生成（1:1 与群聊都按在场成员逐个 abort）；发送后焦点回输入框（SR-Chat-14 剩余项）
+- `botSnapshot` 带上 `botUi`，少一次 IPC；`tests/bot/reply.test.mjs` 增 1 条 ttft 用例，`preview-bot.mjs` 增 2 条草稿断言
+
+### Fixed（聊天窗口 M2：跟随阈值 / 新消息提示 / 可访问性）
+- **跟随不再抢位置**：阈值 48px → **24px**，退出跟随由读者手势决定（滚轮上滚 / `touchstart` / PgUp·↑·Home），程序滚动不改变意图（REQ-bot-chat IR-Chat-11）
+- **「N 条新消息 ↓」**：不在贴底时新内容按块累积，右下角浮起 chip（sticky，28px），点了直接落底并恢复跟随（IR-Chat-05）
+- **转录语义**：`.bot-stream` = `role="log"` + `aria-live="polite"` + `aria-relevant` + 可读 `aria-label`；1:1 回合与群聊每条消息都是 `role="article"` + 「谁 · 时间」；composer `textarea` 补 `aria-label`（SR-Chat-14 主体）
+- `preview-bot.mjs` 新增 5 条断言：chip 出现 / 点它回底并收起 / role=log / 每轮 article / 输入框 label
+
+### Fixed（聊天窗口 M1：输入法 / 中断留痕 / 长会话按页加载）
+- **中文输入法不再误发**：composer 用 `compositionstart/end` + `isComposing` + `keyCode 229` 三重判断，候选态回车只上屏；结合 `enterToSend`，Shift+Enter 仍是换行（REQ-bot-chat SR-Chat-10）
+- **中断留痕**：`bots().reply()` 被 abort 时不再删回合，而是落成 `decision: "interrupted"` 并保留已生成前缀（≤4000 字），聊天里显示「被打断」+ 半截；非取消的报错仍然不落账（SR-Chat-08）
+- **长会话按页加载**：转录一次只渲染最近 40 个块（1:1 与群聊同一套），顶上给「加载更早的 N 个回合」，加载时用 `scrollHeight` 差值保持阅读位置；200 轮实测 DOM 从「全量上万」降到 1461 节点、翻页后 2921（SR-Chat-02 前端部分）
+- `preview-bot.mjs` 新增 6 条断言：输入法候选态不发送 / 上屏后才发送 / 200 轮只渲染 40 块 / DOM ≤3000 / 有「加载更早」/ 点了多一页；`tests/bot/reply.test.mjs` 的取消用例改为断言「留 interrupted + 半截」，并补一条「非取消报错不落账」
+
+### Changed（终端页：Chat 回到左栏，任务列表在它下面）
+- **Chat 重新挂回终端页**：`App.tsx` 左栏换成 `.left-stack`，上段是 `TaskChat`（派活 / 纠偏 / 历史 / 进展），下段是原来的 TODO·项目面板；中间一条横向分隔条调高度（默认 320px，范围 140–900，存 `localStorage.cmh.layout.chatH`）
+- **开合 / 最大化照旧**：Chat 可收起成 34px 横条，可最大化铺满工作区（Esc 还原）；任务面板收起时 Chat 自动吃掉整列
+- **入口对齐**：`harness:focus-chat`（问清楚 / 插件草稿）和「打开会话」（BOT 页、右栏会话历史、命令行面板）都会展开 Chat 再落到那条 thread；点任务行只切 thread，**不**改展开态、不重排（AGENTS §2.3 第 19 条）
+- TerminalPanel 的拾取元素上下文重新接回 Chat（`pendingContext`），runbar 新增「Chat」chip 直跳左栏；删掉从未挂载过的 `.term-dock` 样式
+
+### Fixed（群聊：发出去看不到实时响应）
+- **`botGroupSend` 补流式**：之前调 `bots().reply(bot, value, {})`，既没 `onDelta` 也没 `signal` —— UI 要等全部成员都跑完才 `load()`，所以群里发一句后界面一片空白。现在每个成员都带 `onDelta` / `onTool`（payload 加 `groupId` + `name`），并按 botId 分块推到前端
+- **自己的话立刻出现**：owner 那句先 `persist + broadcast`；前端再用乐观气泡（`ds-pending`）兑，回声到了就收，不会重复
+- **逐字流式 + 可停止**：每个成员一个 `AbortController`，`停止` 只掉正在说的那一个；被停的那条落成 `interrupted`（「已停止这次回复」），不再报成「没回」
+- **没有任何成员开口前**显示一行「等成员回…」；群聊空态从「跑一次决策」改成「@名字 / @everyone / 谁回」的真实提示（之前群聊会错用 1:1 的空态）
+- `scripts/preview-bot.mjs` 新增 7 项群聊断言（mock 的 `botGroupSend` 会模拟延迟回声 + 两段 delta），截图 `.preview/bot-group-stream.png`
+
+### Changed（回合导航：细线代替序号）
+- **右侧回合轨不再写 `1 / 2 / 3…`**：改成 2px 短细线（12px 常态 / 20px 悬停与当前轮），当前轮更深（`--fg`）、其余 `--border-strong`；点仍可跳回合，序号只留在 `title` / `aria-label`
+- 新增滚动同步：正文滚动时用 `data-turn-id` 反推「现在读到第几轮」，切 bot / 换会话 / 新增回合都会重算
+- **悬停 / 聚焦细线就地预览那一轮**：圆角浮层（`--radius-float` + `--shadow-2`）显示谁说的 / 第几轮 / 时间 / 正文前三行，鼠标离开就收；不占常驻位，不挤正文（`pointer-events:none`）
+- 删除 `.ds-turn-dot`，改为 `.ds-turn-mark`；`docs/arch/ARCH-bot.md` 同步（"短细线，不写序号"）
+
+### Changed（计数与徽标：tab / 图标 / 标题上不再挂数字）
+- **右栏「会话历史」tab 上的计数下线**：数字挂在图标后面（原来 `5`），既和「智能体会话」头的总数重复，又让导航带上数据；`title` / `aria-label` 里的 `会话历史（5）` 一并去掉，读屏不再多念一个数
+- **「智能体会话」面板头的总数下线**：列表已按今天 / 昨天 / 更早分组并在行尾计数，头的总数是冗余；0 个分组时也不再有孤零零的 `0`
+- **机器人配置页「待处理」tab 的珀色圆角徽标下线**：数字仍写在待处理面板自己的标题行「待处理 3」，只是不再压在 tab 上
+- 删除无引用样式：`.tab-count`、`.tab-count-inline`、`.icon-tab-count`、`.bot-tab-count`
+- `docs/DESIGN-SYSTEM.md` §5 新增「计数与徽标（数字）」：允许列表行尾 / 概览统计 / 区块内容头，禁止 tab / 图标旁 / 区域头 / 页头标题；只有「需要你处理」才配出现在 chrome 上且 `>0` 才渲染；计数是 10.5–11px 小字，不用彩色 pill / 徽标球 / 红点；§8、§9 同步
+- `AGENTS.md` §2.3 新增硬约束第 19 条（原 §2.4 的 18–20 须延为 20–22）
+- `scripts/verify-design.mjs`：新增两项检查——旧计数类不许在 `src/` 里长回来；`AGENTS.md` 与 `DESIGN-SYSTEM.md` 必须同时含这条规则
+
+### Changed（BOT 窗口：联系人 / 消息 / 对话三栏 + 每轮轨迹）
+- **三栏布局**：`机器人 | 聊天对话框 | 消息 · 设置`。左栏联系人（bot + 群聊，未读 / 暂停 / 静音）；中栏是 DeepSeek 式对话；右栏两个 tab：消息（会话列表 + 搜索 + 新会话 + 执行树）与设置（人格 / 日程 / 配额 / 连接器）。页面大标题 / 副标题整块删除，机器人操作收进消息头的 `⋯`（只留一个「决策」）
+- **每轮轨迹**：轮次头 `已完成 / 已汇报 / 已提问，用时 N秒` 就是展开开关；展开后按时间列出思考（可展开全文）、工具调用（名称 / 参数 / 输出）、终端（可直接「打开终端」）
+- 工具按族渲染专属卡：终端（命令 + 输出）、编辑（+/- 行 + diff 着色）、读取（路径 + 行数）、搜索 / 网页、通用 IN/OUT；轨迹数据优先读 run 的 `messages`，只读工具用 `bot_turns.tools` 兜底
+- 轨迹升级为中栏主视图 `对话 | 轨迹`：三轨时间轴（输入 / 模型 / 工具）+ 可搜索账本（角色 / 工具名 / 原始参数 / 结果 / 用量 / TTFT）+ 回合分组；聊天右侧加回合导航（短细线，无序号，当前轮更深）；每轮动作行显示 tokens
+- 结构化轨迹落库：`bot_turns.trace` 保存每次模型请求（usage / TTFT）与每次工具调用（原始 args / result / 时间）；ACP 工具消息新增 `messages.meta`（rawInput / 完整输出）；数据库迁移自动补列，旧数据回退到拍平文本
+- 打开会话自动滚到最新一条；进入对话不再显示逐条 sender 名 / 头像
+
+### Changed（Chat 窗口：照搬 deepseek-harness 的会话界面）
+- **transcript 换成 DeepSeek 的扁平结构**：用户消息右对齐浅色气泡（R20、最大 82%/560、无头像无 meta）；agent 消息是 14/24 的扁平正文，不包气泡；时间 / 复制 / 重新生成收进正文下方的 28px 图标行
+- **过程收成一行**：思考是「已深度思考 + 摘要」的一行折叠；工具 / 步骤是 33px 的「已处理」行 + hairline，展开后一步一行（16px 图标位 + 标题 + 圆点 + 摘要），不再画工具组卡片
+- **运行中是蓝色 shimmer 一行**：`正在深入处理 · 已用 12s`，项目和步数细节收进 chevron；日期 / run 边界改成两侧 hairline + 居中说明
+- **composer 换成 28px 卡片**：14/24 输入、28px 工具行、34px 圆形蓝色发送；Agent / 作用域 / 模型保留为无边框 chip select，去掉 Enter 提示与「模型」标签
+- **BOT 页和 CHAT 共用同一套 `.ds-*` 语言**：机器人会话的正文、过程、动作、composer 一起改；群聊 / 回合归属降为 12px 渐变说明，不再有头像和 IM 气泡
+- 设计系统新增 `--radius-chat-bubble` / `--radius-chat-composer` 两个 token，并把 Chat 窗口记为 Surface 圆角规则的唯一例外；`docs/arch/ARCH-chat-ui.md` 重写为 DeepSeek 对照表 + 新结构
+- 预览：`npm run preview:bot` 现在同时输出 `.preview/bot-chat.png` 与 `bot-chat-dark.png`，断言同步到 `.ds-*`
+
+### Changed（终端：整条工具栏删掉，只剩一行标签栏）
+- **工具栏整行移除**（`Terminal` 品牌字、`终端 / 任务` 切换、`打开项目`、🔍、⚡、字号 chip、`＋ 新建` 全部下线）：终端区现在只有一行 34px 的标签栏，标签在左、`＋` 与最大化 / 收起在右，高度比原来少约 40px
+- 新建入口收成一个 `＋` 菜单：「新建终端（⌘T）/ 新建预览页 / 任务详情 / 起 Agent（不建任务）」，Agent 列表按分组展示，没有可用的就显示「暂无终端 Agent」（原来并排的 `＋ Agent` 下拉 / `＋ 终端` / `＋ 预览` 三个控件）
+- **任务详情变成标签**：`Tab.kind = "task"`（id 固定 `task`），TODO 行内「详情」或 `＋` 菜单打开同一个标签；原来占工具栏的 `终端 / 任务` 视图切换和 `localStorage.cmh.term.slot` 一并删除
+- 查找回到 `⌘F` / 右键「查找…」，快捷命令回到右键「快捷命令…」，字号复位用 `⌘0`；`打开预览 :PORT`、`接入 #KEY` 作为窄 chip 只在需要时出现在标签栏右侧
+- 同步清理：`.terminal-bar`、`.term-icon-btn`、`.term-zoom-chip`、`.term-pane-count`、`.term-slot-switch`、`.term-brand` 规则删除；新增 `.term-strip` / `.term-strip-actions` / `.term-chip` 级样式；`.term-menu` 增加分组标题 `.term-menu-head`
+
+### Docs（设计规范：把「简洁」写成可检查的规则）
+- `docs/DESIGN-SYSTEM.md`：§1 新增原则 8「一个区域一行 chrome」；§5 新增「一行 chrome（区域头 / 工具栏）」小节（常驻只放当前对象 + 主操作、一个动作一个常驻入口、「删掉它是否要多点两次」判据、不写区域品牌字、动态信息做条件 chip、菜单条目 ≤ 8）；§8 禁止模式 + §9 检查清单同步
+- `AGENTS.md`：新增 §2.4「简洁：一个区域一行 chrome」（第 18–20 条硬约束）
+- `scripts/verify-design.mjs`：新增两项检查 —— 两份文档必须同时含该原则；`terminal-bar` / `term-brand` / `term-slot-switch` / `term-slot-body` / `term-icon-btn` / `term-zoom-chip` / `term-pane-count` 这些旧工具栏类不许在 `src/` 里长回来
+
+### Added（预览：代码编辑器 + 自带 PDF 阅读器）
+- **代码文件可编辑**：预览里的文本 / 代码一律换成 CodeMirror 6（行号、折叠、括号匹配、自动缩进、行内查找、多光标），改动后出现「保存」按钮，⌘S 写回磁盘（原来只有 HTML / Markdown 能改，其余是只读 `<pre>`）
+- **高亮覆盖**：js/ts/jsx/tsx/json、html/vue/svelte、css/scss/less、md 用官方 lang 包；py / go / rs / c / cpp / java / cs / swift / rb / lua / sh / sql / yaml / toml / ini / dockerfile / proto / diff 走 `@codemirror/legacy-modes`；认不出的当纯文本也能编辑
+- **PDF 自带阅读器**：新增 `files:pageImage`（主进程 pdfjs + skia 逐页渲 PNG，按 `路径@mtime@页@scale` 缓存最近 24 张），预览里换成自己的阅读器——翻页、页码输入、100–300% 缩放、←→ 翻页、重新渲染；不再依赖 Chromium 的 PDF 插件，暗色主题下也不再是一块白
+- `office-preview.html?page=file[&ext=pdf]`：dev-only 的文件预览页，用来单独核对代码编辑器与 PDF 阅读器
+
+### Added（终端：快捷命令 + 文件路径链接）
+- **快捷命令**（对照 ORCA quick commands）：工具栏 ⚡ / 右键「快捷命令…」→ 一键把常用命令写进当前 pty；可新建 / 编辑 / 删除，每条带「范围（本项目 / 全部项目）」与「发送后回车」开关；存 `localStorage["harness.terminal.quickCommands.v1"]`，按项目路径分组
+- **文件路径链接**：终端输出里的 `src/foo.ts:12` 可点，直接在文件预览标签里打开（只认项目内路径，`..` 与项目外绝对路径忽略）
+- 右键菜单补齐：快捷命令…、重置终端显示（只清 xterm 状态，不重启 shell）、均分窗格、重命名标签、复制终端 ID
+- `office-preview.html?page=terminal`：dev-only 的终端页预览（假的 pty 桩），用来单独核对终端 UI
+
+### Changed（发射指挥：改成真实指挥大厅 + 真人比例的工作人员）
+- **长桌改阶梯控制台**：三排台面统一朝前方大屏（前排落地、后两排各抬 0.34 并带台沿灯带），一排 8 台显示器；前墙大屏两侧加 TELEMETRY / TRACK 辅助屏
+- **席位改成三排工位**：`desk` 坐工位、`lead` 坐前排正中指挥席、`review / approval / meeting` 站到前墙与工位前沿、`tea / standby` 站两侧过道；同一工位多人时左右错开
+- **人物重做**：按真人比例建模（髋 / 膝 / 肩 / 肘四个关节，关节补球）；躯干用 Lathe 轮廓压成椭圆（有胸腰差），四肢锥形；头部有颅骨 / 下颌 / 鼻 / 耳 / 眼 + 分层头发，头戴耳机（头梁 / 耳罩 / 耳垫 / 通话杆）+ 工牌；白色防静电工装带腰带、胸袋、大腿侧兜、裤脚反光条，鞋分鞋底 / 鞋面 / 圆鞋头；站姿、坐姿共用一套骨架，坐姿改成上臂垂下、小臂水平搭在台面；个体有身高差与三种发色，`tone` 落在肩章、袖标、工牌与耳罩环上
+- 机位随布局重调（总览改成俯视阶梯、长桌改成左前方看工位）
+
+### Changed（作战室 → 发射指挥：航天发射场景）
+- **模板改名「发射指挥」**（id 仍是 `warroom`，老场景不用迁移）：大屏换成航天发射指挥台——**发射检查单**（`board.rows`）+ **发射工位实时画面**（塔架 / 探照灯 / 火箭 / 尾焰 / 烟雾，2D canvas 现画）+ **GO / NO-GO 系统状态**（推进 / 制导 / 遥测 / 发射许可 / 通讯，各自映射真实 zone 与终端数）+ 发射时序
+- **新增发射演示**：舞台头「演一遍发射」→ T−4 倒计时（墙面警示灯同步闪红）→ T−0 点火，火箭带尾焰升空、地面腾烟，大屏方向打一束暖光扫过桌面，之后淡出复位
+- **新增机位**：总览 / 大屏 / 长桌 / 工位四个预设，舞台头下拉 + 场景配置「呈现 → 舞台机位」共用 `prefs.view`；画布拖动绕预设 `look` 点环绕，双击回总览
+- 去掉了原来浮在大屏前面的地球全息（挡住真正的画面），大屏中间改成大幅发射场画面；顶栏徽标改为 `LAUNCH CONTROL · THREE.JS`
+
+### Changed（航母舞台：地勤形象 / 真起飞 / 护航舰建模）
+- **甲板地勤换成穿军装的人**：作训服 + 岗位色救生马甲（含反光带、肩章、腰带）+ 防护头盔（耳罩 / 护目镜 / 下颌带）+ 军靴，带手臂和手；不再是「一根柱子顶一个球」
+- **起飞真的飞走**：弹射行程长度改成从弹射位到甲板边缘的射线求交（`deckRun`），三种弹射位都从甲板边缘离舰；离舰后持续加速、拉起、带坡度转向飞走，起落架收起、机腹 AO 关掉，6.4s 飞出画面才回收到甲板位（不再挂在舰边悬停）
+- **机头方向修正**：舰载机原来朝艉停放、弹射时尾朝前飞出，现在机头朝舰首；姿态改用 `YXZ`（先偏航再俯仰），拐弯爬升不会歪；航行灯改回左红右绿
+- **起飞镜头**：弹射段贴舷侧低机位跟拍，离舰段机位钉在舰首外侧看它拉起飞远（不追着飞机跑，航母一直在画面里），约 4.7s 后回总览
+- **视角可切换（并跟着场景记住）**：舞台头新增「视角」下拉、场景配置 → 呈现 → 舞台机位（同一份 `prefs.view`，落库到 `coordination_scenes`），切换按球坐标插值飞过去；画布上按住拖动可以绕看点环绕（原来提示写着「拖动看视角」但其实只有指针视差，现在是真的能转），双击复位回总览
+- **修：场景 prefs 的 `motion` / `dawn` 没落库**：主进程 `normalizeCoordinationPrefs` 的白名单漏了 `motion` 和光照 `dawn`，动效档位和清晨光照重开场景就被打回默认；一并补上，并给 `motion` 加了范围钳制
+- **新增着舰场景**：飞出去之后不再瞬移归位，而是从舰艉后方对正下滑道进场、末段拉平、接地时冒拦阻蒸汽、1.5s 内刹停，停稳后滑回自己的机位；`review` 状态变化时也放一次着舰（着舰道 = review / approval 串行）。镜头跟在下滑道后上方，舞台头新增「演一遍着舰」手动触发
+- **护航舰建模重做**：驱逐舰 / 补给舰统一按一条尺度线（龙骨 / 甲板 / 舰首楔形）推；舰首改成接直舷段截面的五面楔形（原来是一根朝向反了的圆锥戳在舷外），窗户 / 相控阵 / 舱门贴到各自真实外皮上（原来悬在舰桥外面），吊机吊臂越过货柜而不是穿过它，舷号抬到水线以上；两舰改成远近编队，都在画面里
+
+### Changed（脚本目录收口：`scripts/` 只留流程，测试搬进 `tests/`）
+- **新增 `tests/` + `npm test`**：19 个后端用例（原 `*-selftest.mjs` / `verify-mission` / `scripts/bot/`）按 core / persona / knowledge / memory / im / bot 分组，`npm test -- persona` 过滤、`npm test --list` 列清单；`knowledge` 两项自动切到 Electron 的 Node 跑（内置 FTS5）。断言逻辑没改，统一的是入口和分组
+- **`package.json` 的 script 从 68 条收到 45 条**：`memory:selftest` / `knowledge:selftest` / `persona:selftest` / `verify:preview-*` / `verify:mission` / `db:selftest` / `wiki:*:selftest` 等合并进 `npm test`；`persona:preview` → `preview:persona`、`memory:preview` → `preview:memory`；补上 `install:renderer`
+- **E2E 收成一个入口**：`scripts/e2e/run.mjs`，`npm run test:e2e` 跑 requirements，`--suite=smoke|git|notes|preview|md-rich` 跑旧套件（窗口和端口都由 runner 起，套件只负责驱动）；散在根目录的 5 个 `e2e-*.mjs` 收进 `scripts/e2e/suites/`
+- **删掉一次性脚本**（逻辑留在 git 历史）：`build-docs-html.py`（docs 已由 `site/` 接管）、`safari-feishu.mjs`、`persona-reconcile.mjs` / `persona-stats-backfill.mjs` / `persona-verify-quotes.mjs`（存量数据已修完）、`article-images/` 与 `video/`（产物已提交，重新出图再捡脚本）
+
+### Fixed
+- **`reply()` 盖过种子默认职责**：种子 bot 带了默认 `persona.mission`，而「第一句话成为职责」只在 mission 为空时才写，于是提问卡片问完就再也不会记用户的话。改成 `intro` 期间（问了还没答）优先用用户原话，并且提问后不再立刻把 `intro` 置 false（重复提问仍由 `!turns.some` 拦）
+- **requirements E2E 数组里有 3 个裸逗号**（删用例留下的空位），`undefined` 元素让 `--list` 和整跑都炸在 `test.skip` 上
+- **`db.test.mjs` 的 `INSERT INTO todos` 写死 22 个占位符**，schema 加到 23 列后直接报错；改成按 `SCHEMA` 推导列名
+
+### Added（机器人配置页，像项目一样）
+- **rail 上「机器人」= 配置页**（`src/components/Bots.tsx`）：概览条（机器人 / 绑定执行体 / 本小时开口 / 待绑定 / 静音暂停）+ 卡片·列表两种排布 + 筛选（全部 / 已绑定 / 未绑定执行体 / 静音或暂停）+ 排序（最近开口 / 名称 / 本小时开口）+ 搜索（名字 / 职责 / 执行体）；卡片里是头像、职责、执行体、日程数、最近一条回合（决定 + 原因）
+- **行内操作**：「打开会话」进会话面；`⋯` → 人设配额与日程 / 暂停或恢复主动开口 / 静音 1 小时 / 取消静音 / 删除
+- **会话面（`Bot.tsx`）不再占 rail**：从配置页带着 `initialBotId` 进来，页头多了「← 机器人」；任务面板的「管理机器人」也指向配置页
+- 新增 `routines` 进 `State` 类型（配置页读日程条数）；预览入口统一到 `office-preview.html?page=bots&layout=list`
+- 原型侧同步收口：`docs/prototype/bot.html` 回到「会话与审计」单面，README 写明**配置在应用的「机器人」页**，并记下 Orca 式 sidebar split 为什么没采纳（配置要独立一页，左栏只服务工作区）
+
+### Changed（设置：用语、顺序、排版）
+- **导航分组**：分区按「基础 / 运行 / 连接 / 观察 / 维护」分节，组间一条 hairline；顺序改为 通用 · 外观 · 执行 · 主机 · 终端 · 预览 · 即时通信 · 统计 · 插件 · 数据 · 快捷键 · 关于（主机跟着执行走，统计单独成组）
+- **用语统一**：分区说明一句话、**不带句号**；行 hint 一句话、不带句号、技术值前置、并列用「；」；`settings-note` 才是完整句子（带句号）。术语固定为 Agent / 机器人 / 运行 / 主机 / 会话 / 任务，英文保留 dsh、DSH_HOME、ACP、CLI、worktree、Webhook、Mission、Supervisor
+- **标题规范**：卡片标题 2–6 字名词（`dsh 运行时`、`模型与密钥`、`运行环境（只读）`、`全部快捷键`）；行标题 ≤8 字、不带括号补丁（`全局并发上限`→`并发上限`、`默认模型（高级）`→`默认模型`、`Reasoning effort`→`推理强度（effort）`）
+- **卡片重排**：执行分区改为 并发与审批 → dsh 运行时 → 模型与密钥 → Mission → Agent 角色 → 桌面操作 → 运行环境（只读，合并「Chat 执行适配器 + 已检测 CLI」）→ Runtime 视图（只读）；模型/effort 从 dsh 卡挪进模型卡；「人物建模」改名「人物语料」并搬进数据分区
+- **补齐缺失的 hint**：通用、预览、数据、主机等 20+ 行补上「它影响什么」，空行说明不再只靠标题猜
+- **排版**：控件宽度收到三档（下拉/短文本 200 / 数字 88 / 长文本 260），只读值右对齐到同一条边（新增 `.set-row-value`）；`hint` 限宽 56ch；卡片间距 28px、卡片标题降级为 11.5px 小标；窄屏（≤820px）行自动变上下布局
+- 飞书「一次粘贴就配好」块只保留一个 primary（保存并测试），小标题与行标题同级
+
+### Changed（统计 / 主机收进设置）
+- **rail 不再有「统计」「主机」**：两块内容以 `embedded` 模式嵌进设置分区（`Hosts` / `Stats`，不再自带 `PageHeader`，只留一条右对齐工具条），设置分区顺序：通用 / 外观 / 执行 / 终端 / 预览与元素 / 即时通信 / **主机** / **统计** / 插件 / 数据 / 快捷键 / 关于
+- **旧入口都还能用**：命令面板「统计 / 主机」→ 设置对应分区；`defaultView=stats|hosts` 的老库读到时落成 `settings`；`harness:view` 传 `stats|hosts` 同样落到分区。主机离线的红点从 rail 挪到「设置」的角标
+- **启动视图选项**：`工作区 / 项目 / 设置`（原来的「统计」换成「设置」）
+- dev-only 预览统一到 `office-preview.html`：`?page=settings&section=hosts|stats` 看设置分区，`?page=bots` 看机器人配置页
+
+### Changed（舞台的主角从 Agent 换成 Bot）
+- **阵容按机器人登记**：`coordination_scenes.config.cast[]` 从 `agentId` 改成 `botId`（`src/types.ts: CoordinationCastMember`）。人格、头像、配色、走位、名字牌都跟机器人走，执行体（Agent）只是它**此刻借的身体**——换执行体不再等于换人
+- **读兼容老数据**：老的 `cast[].agentId` 在 `buildOfficeModel` 里按 `bots.executor_agent_id` 反查成机器人；新的编辑器只写 `botId`
+- **不静默丢人**：没绑执行体的机器人照样上台（待命位，状态「待绑定执行体」），协调台里「派了活但没人上场」也标出名字；一条 bot 都没有的老库仍按执行体呈现
+- **状态里多一层**：除 run / todo 的机器状态外，舞台上还能读到机器人最近一条回合（`turn / silent / blocked / escalated / watching`）→ 「转人工 / 被拦 / 沉默 / 监视中」与「等待确认」平级；检查器新增「机器人」块（职责 / 语气 / 最近一次）
+- 场景统计改口径：`stats.bots` / `stats.unbound` 新增，页头与场景库显示「几位机器人（含未绑定执行体）」；`?select=` 现在接 botId（`office-preview.html?select=b-golo`）
+- **派单链记住「谁派的」**：新增 `todos.bot_id` / `delegations.bot_id`（老库启动时 `ALTER`，老数据留空）。`botAcceptProposal` 建的任务、Mission 派下去的子任务都带上它；协调台仍以「谁在干」（执行体所在座位）为先，执行体没上场才退回机器人。机器人检查器里的「真实委派」也按 `botId` 一起算
+
+### Fixed（易用性 · Electron 里点了没反应的按钮）
+根因是 `window.prompt`：**Electron 不实现它**，调用不会弹任何东西。以下入口之前都是"点了没反应"，现在全部改成行内输入：
+
+- **Bot 页「＋ 新建 bot」**：直接建一个占位名、切到人格卡、聚焦「名字」输入框，改完失焦即存（不再要求先输名字）
+- **Bot 页「＋ 每天 / ＋ 每隔 / ＋ 变化才跑」**：三连 `window.prompt` 改成一张行内表单（名字 + 时间/间隔/路径 + 保存/取消）
+- **Bot 页「迁移历史到会话」/「删除」/「重命名」**：从埋在「策略」页签的 `⋯` 挪到**页头 `⋯`**，一眼能找到
+- **Git「新建分支」**：改行内输入（Enter 建 / Esc 取消）
+- **Mission「退回修改」**：改行内原因输入（之前这个按钮等于失效，计划根本退不回去）
+- **Markdown 编辑器 ⌘K 链接**：改工具栏下方的行内地址输入（清空 = 取消链接）
+- 新增 `verify:design` 规则：`src` 里出现 `window.prompt(` 直接失败；`AGENTS.md` 补第 12 条 UI 硬规则
+
+### Changed（bot 自测按不变量拆分）
+- 45 项断言从 `scripts/bot-selftest.mjs` 一个文件拆成 **11 个按不变量命名的文件**（`scripts/bot/{gates,prompt,reply,dispatch,guard,notify,routine,ask,thread,resume,memory}.test.mjs`），入口只负责按顺序加载 + 汇总；共享的只有 `_harness.mjs`（固定时钟、bot 夹具、`test()`）。断言总数不变（45），失败时文件名直接说明哪条不变量坏了
+- `npm run verify:bot` 作为 `bot:selftest` 的别名（两个名字都能跑）
+
+### Added（提问卡片 ask_user）
+- 模型主动开口时输出 `ASK: 一句话问题` → 落一张**可作答**的卡片（`bot_turns.ask = { text, status, answer }`），挂在 Bot 页输入框上方；创建时的"你想让我干什么"也走同一套状态机
+- **不挡聊天**：卡片挂着也能继续说别的；人回一句就把当前开着的卡片全部结掉（`answered` + 记下答案）；「先不管」→ `dismissed`；7 天没答懒标记 `expired`
+- `openAsks()` / `settleAsks()` 导出，`botSnapshot` 顺带返回 `asks`
+
+### Added（记忆修订 / 日程落点 / 终端接管）
+- **记忆条目修订与乐观并发**：新增 `entry_revisions` 表 + `entryRewrite()` / `entryRevisions()` / `entryRestoreRevision()`；`entryUpsert` 与 `entryRewrite` 都接受 `expectedUpdatedAt`，版本不一致抛 `MemoryConflictError`（`code: memory_conflict`）。回滚本身也是一次改写，所以能再回滚回去。不传 `expectedUpdatedAt` 的老调用行为不变
+- **日程落点**：`mode: "alongside"`（到点就跑）/ `"in-chat"`（等这个 bot 空下来，最多等 5 分钟就并进去）。有日程到点时 `gatesFor` 跳过「最小间隔」——否则 9:00 的早报会被 8:59 的一句闲聊挡掉
+- **终端接管**：`terminalTakeControl` / `terminalReleaseControl`。接管期间 Chat 纠偏**直接失败而不是排队**，交回时写一条「它需要重新看当前输出」；标签上 ✋ 提示，右键菜单可切换
+
+### Added（持续 chat · 一个人格 bot 一条会话）
+- **bot thread**：人格 bot 与普通 Agent 共用 `threads` / `messages`（`threads.kind="bot"` + `threads.bot_id`，`todo_id` 为空）。**说出口的部分**（提问、回复、主动开口、创建时的提问）镜像进会话，**沉默 / 被拦只留在 `bot_turns` 审计**里，不再让 Chat 变成"两套历史"
+- **历史改读会话**：`reply()` 的对话历史取这条 thread 最后 10 条（含主动开口），不再从 `bot_turns` 拼；没有消息层的环境自动退回旧路径
+- **老数据迁移**：`botThreadMigrate({ dryRun })` 按时间顺序补齐未镜像的回合，写过的标 `mirrored` 所以**幂等**；Bot 页 `⋯ → 迁移历史到会话` 先 dryRun 报数再确认
+- **打开会话**：Bot 页页头「打开会话」→ `botThread` 拿 thread id → 跳到 Chat 的同一条 thread
+- `threads.bot_id` 新列（新库建列 + 老库 ALTER）
+
+### Added（可恢复 · ACP 续跑）
+- **`session/resume` 实测可用**：内置 dsh 的 `agentCapabilities.sessionCapabilities` 是 `{ close, list, resume }`；新增 `npm run verify:acp-resume`（6 项断言：跨进程恢复、`cwd` 必填、响应不含 sessionId、活跃会话不能同进程 resume、不存在的 id 明确报错）。探针脚本会 SIGKILL 第一个进程再起第二个，模拟真实崩溃
+- **run 续跑**：`runs.acp_session` 记录会话 id；`runResume`（任务面板「续跑」按钮，仅在 `interrupted` 且有过 ACP 会话时出现）把 run 放回队列，`startRun` 用 `resumeSession` 接回原会话并追加「先看当前工作区状态再继续」。**cwd 用原 run 的 cwd，不新建 worktree**——否则上次未提交的改动会丢；续不上时明确报「会话已失效，改为新会话」而不是假装续上
+- **bot 回合可恢复**：被动回复先落一条 `decision: "streaming"`，增量每 800ms 节流刷新；成功同一条改 `replied`，取消/报错删掉；应用被杀留下的 `streaming` 下次启动收成 `interrupted` 并保留半截正文，Bot 页单独标「被打断」
+- `electron/acp.mjs` 新增 `listSessions()` / `resumeSession(sessionId, cwd)`
+
+### Added（人格 bot · 日程 / 先问用途）
+- **日程（routine）**：`daily`（每天整点）/ `every`（每隔 N 分钟）/ `watch`（文件或命令输出变了才跑）三类触发。判定是纯函数（`electron/bot/routine.mjs`），探针由主进程注入（文件 `mtime+size`、命令 `stdout` 前 8KB 的 sha1，15s 超时）；到点由 bot 自己开口，**开口成功才推进 `lastFiredAt`**，沉默 / 被拦不推进——否则同一时段会被反复重试。落 `routines` 表（新库自动建，老库补表）。
+- **创建后先问用途**：种子 bot 第一轮不客套，直接问「你想让我干什么」；用户第一句话落成 `persona.mission` 并进 system prompt。空职责时输入框占位文案跟着变。
+- **Bot 页「日程」页签**：列出每条日程的启停、上次跑的时间、"现在为什么不动"（未到点 / 没变化 / 已停用）与下次时间；`＋ 每天 / ＋ 每隔 / ＋ 变化才跑` 三个入口，`RowMenu` 里启停与删除。
+
+### Fixed（人格 bot · 打扰与泄漏）
+- **通知节流**：此前每次主动开口都弹 toast。现在 180 字截断、每小时最多 3 条、未读 ≥5 时只放行「待输入 / 日程失败」两类、静音不弹（`electron/bot/notify.mjs`）
+- **运行时脱敏**：回合落库前把 `sk-…` / `ghp_…` / `Bearer …` / JWT / 32+ 位 hex / `key=value` 的值换成 `[redacted]`（`electron/redact.mjs`）。`verify:privacy` 只管仓库，这条管运行时会话与回合账
+- **事件级防重复**：同一 `trigger.ref` 在 6 小时内说满 2 次即压住；与上一条主动开口相似度 ≥0.8 的近重复也压住（生成后再查一次，防「换个说法重说」），落 `blocked` 并写清原因（`electron/bot/guard.mjs`）
+- **记忆容量外显**：注入用到 80% 时上下文尾部追加「已用 X/Y 字符 · 条目 N · 观察 M」，让它在保存被拒前自己整理（`memory.usage()`）
+
+### Changed（人格 bot · 日程与通知的口径）
+- `botSnapshot` 现在顺带返回 `routines` 与 `routineStatus`（含每条"为什么没跑"），并清零未读计数——未读计数是通知抑制的输入，只在 Bot 页打开时归零
+- `botRemove` 连带删除该 bot 的日程；`bot_turns` 里新增 `decision: "asked"`（创建后先问一句），UI 单独渲染
+
+### Fixed（人格 bot · 记忆只给目录、多 bot 抢事件）
+- **记忆注入只有标题**：`inject().markdown` 被丢弃，bot 只看到「- [L4] 标题」的目录。现在直接注入正文（2400 字符），并以 `bot:<id>:<turnId>` 落 `inject_log`，注入可归因
+- **记忆不分 bot**：新增 `entries.owner` / `notes.owner`（老库自动补列），空 = 共享、`bot:<id>` = 私有；`inject({ owner })` 只返回「共享 + 自己」
+- **多 bot 抢事件**：候选去重的 `seen` 不过滤 `botId`，A 对某条任务开过口，B 30 分钟看不到同一事件；改为按 bot 各算各的
+- **主动说过的话被忘掉**：history 只取 `replied`，半夜主动说的「有三项待确认」在用户回复后不进上下文；现在最近 3 条主动开口进 system prompt（不拼 history，避免破坏 user/assistant 交替），history 6 → 10 条
+
+### Changed（人格 bot · 配额与出站）
+- **`budget.tokensPerHour` 从死字段变成真闸**：接进 `gatesFor`，超了记 `blocked`（此前只有条数闸）
+- **`policy.sensitiveBlocklist` 真正生效**：命中即 `blocked`、不外发，正文只留在本地审计里
+- **`policy.escalate` 明确语义**：不是闸门，而是写进 system prompt 的「必须请人来做」边界（UI 里那格一直是自由文本，此前只存不用）
+- **`force`（手动跑一次）只放行静音时段与最小间隔**：暂停 / 手动静音 / 条数 / token 配额照旧生效，配额不能被一键绕过
+- **`scripts/bot-selftest.mjs` 的 `test()` 改成 `await`**：此前 async 用例在 Promise 里抛断言，等于「全绿但没测」；新增 8 条 P0 回归用例（记忆正文、per-bot 去重、token 闸、force 边界、敏感词、主动上下文）
+- `scripts/memory-selftest.mjs`：新增 owner 隔离断言；顺手修掉 `as_of` 用例的同毫秒抖动
+
+### Fixed（启动崩溃 · 生命周期）
+- **`Attempted to register a second handler for 'clipboard:readImage'`**：同一频道被注册两次，主进程在模块加载阶段直接崩、窗口都出不来。已去重，并新增 `npm run verify:ipc`（扫描 `electron/*.mjs` 里重复的 `ipcMain.handle/on` 频道，53 个频道全量查）
+- **Electron 45 剪贴板 API 迁移**：`clipboard.readImage()` / `writeImage()` 在 45 已移除（只剩 `readText/writeText/read/write/has/clear`）。`clipboard:readImage` 改为 `clipboard.read()` → `ClipboardItem.getType("image/*")` → Blob → data URL；「预览截图」写入剪贴板改为 `clipboard.write([new ClipboardItem({ "image/png": blob })])`
+- 顺带：打包时 `corrupted Electron dist`（缓存的 Electron 45.2.2 包被前面的中断构建弄坏）已清缓存重下
+
+### Fixed（视觉解析 · 叠加图缩放无效）
+- **点 +/− 只有百分比数字变、图片不动**：`.zh-frame` 是 flex 项且默认 `flex-shrink:1`，`width:300%` 被缩回容器宽；同时父容器 `justify-content:center` 会让放大后的左半边滚不到。改为 `flex:none` + `flex-start` + 子项 `margin:0 auto`
+- 顺手删掉上一轮为「结果贴身」加的 `img{max-height;width:auto}`：它覆盖了缩放依赖的 `width:100%`（两个坑叠加，等于放大完全失效）
+- 实测：100% 718px / 150% 1077px / 300% 2154px，可横向滚动到最右；「适应」回 718px
+
+### Changed（视觉解析 · 易用性）
+- **⌘V 粘贴即解析**：视图内直接粘贴截图（`clipboardData` → 图片），选完自动开始解析（「选图后自动解析」可关）；另给「从剪贴板取图」按钮（走 `clipboard.readImage()`），不用先存文件再拖
+- **⌘↵ 解析 / 重新解析**；空态文案直接写「⌘V 粘贴截图，立刻解析」，并给按钮
+- **画布限高** `min(52vh, 560px)`：分析结果（区块表 / 核对项）不用再滚半页才看到
+- **未配置后端**：进视图就出带「去设置 → 插件」的引导条，不再等到点解析才报错
+- 新增 `clipboard:readImage` IPC（主进程 `clipboard.readImage()` → PNG data URL）
+
+### Fixed（视觉解析 · 解析结果看不到）
+- **插件进程空闲自杀**：utilityProcess 的 MessagePort 不 ref 事件循环，插件空转几十秒就 `exit(0)`；宿主又不拒绝该插件的 pending 请求 → 界面「解析中…」卡到 120s 超时。现在 runtime 带 keepAlive，宿主在进程退出时把 pending 全部 reject（可重试）
+- **结构化解析关思考**：实测同一张图 doubao-seed-2.1-turbo **12.8s → 3.0s**（输出 token 621 → 100）；GLM 不发 `thinking.type=disabled`（会 400）。另加 `response_format: json_object` + JSON 解析失败自动重试一次
+- **结果不再丢**：切走视图再回来，图片 / 结果 / 页签仍在（模块级内存会话，不落盘）
+- **错误与进度可见**：解析/探测改走 `window.harness.action` 拿真实错误（不再被 `act` 吞成「插件没有返回解析结果」）；成功后滚动到结果区并 toast「解析完成：N 个区块 · X.Xs」；按钮显示已等待秒数，画布角标提示「视觉模型通常 3–30s」；图片区显示 KB 与真实像素尺寸
+
+### Added（Dream 从「按钮」变成「循环」）
+- **提案带 diff / `base_rev` / `confidence`**：`suggestions` 多四列（`diff` / `base_rev` / `confidence` / `dream_id`），记忆页逐行 `-`/`+` 显示「这条建议会改掉什么」，并标注「确定性检查」还是「模型判断」、基于多久以前的版本
+- **接受前版本闸门**：`base_rev` 与目标当前版本不一致（人改过 / 另一条建议改过）→ 标 `superseded`，不执行、不覆盖、不进 `rejects`；页面版本在主进程用 `wiki.getPage().updatedAt` 校验
+- **语义 pass 带证据**：候选不再只有一句结论——`noteEvidence` 先回 L1 索引取观察自己的出处原文，再按正文 bigram 检索相关会话；来源是页面的再补一段页面摘要 + 引用原句。`correct` 必须带 evidence，且 ref 必须落在这次真的给过它的证据里（`evidenceRefs`），没证据就不进队列
+- **输入指纹幂等**：`dreamFingerprint`（观察 / L3 / 页面 / 资料的 `id@updated_at`）与上一轮相同 → 直接返回，不扫描、不调模型
+- **空闲触发**：记忆页新增「空闲 N 分」（默认 30，0 = 只手动）；只有没有 run 在跑、且 run / 消息 / 事件都静了 idleMinutes 才跑，和手动共用 `runDreamCycle` 一条路径、串行执行
+- **`dream_runs` 台账**：每轮记 trigger / 指纹 / 看到多少对象 / 产出几条 / 耗时 / 语义 pass 为什么没跑；记忆页显示「上次 空闲 · 2 小时前 · 3 条 · 1s」
+- 回归：`npm run memory:selftest` 新增版本闸门 / 指纹 / 证据链 22 项；`npm run memory:preview` 新增逐行 diff、基于哪一版、证据引用、台账 4 项断言
+
+### Fixed（视觉解析 · 外部 API 地址与坐标校准）
+- **`openai` 后端不再写死 `/v1/chat/completions`**：新增 `chatUrl()`，`…/v1`、`…/api/v3`、`…/api/plan/v3`、完整 `…/chat/completions` 都能拼对；探测改为对 `chatUrl` 发一次 `max_tokens:1` 的最小请求（Ark plan 网关没有 `/models`，原来的探测必然 404）
+- **坐标按真实像素校准**：从图片字节读 PNG/JPEG/GIF/WebP 尺寸，模型猜的画布按比例换算 bbox，核对项新增「坐标校准」（实测 doubao 把 320×200 报成 1600×1000，校准后框才落在图上）
+- **空 blocks 的错误可操作**：说明「可能不是视觉模型 / 图里没有可识别内容 / 只回了文字没回 JSON」，并提示跑探测
+- `npm run zhulong:selftest` 18 项（新增地址拼接、图片尺寸解析、坐标校准用例）
+
+### Changed（Pi Agent 模型配置）
+- `~/.pi/agent/models.json` 的 `volcengine`（火山 Ark plan 网关）按实测重写：剔除 5 个 404 模型，按真实能力标注 `input`（图像 / 纯文本）、补 `thinkingFormat: "deepseek"` + `thinkingLevelMap`，GLM 系单独用 `thinkingFormat: "openai"`（它们不接受 `thinking.type=disabled`，会 400）
+
+### Added（预览面板：控制台 / 截图 / 录屏）
+- **控制台面板**：预览头部 `</>` 按钮打开，直接看页面 `console.*`（环形 200 条、error 计数角标、`error/warn` 着色、来源 `文件:行号`）；不用再单开 DevTools，Electron 自身的安全告警不占面板
+- **截图**：一键把当前预览截图落盘 `userData/preview-shots/` 并复制到剪贴板（与 Agent 的 `browser_screenshot` 共用 CDP 实现）
+- **录屏**：主进程 `capturePage` 约 4fps 抓帧 → 渲染层 canvas + `MediaRecorder` 编 WebM → 存 `userData/recordings/*.webm`（无音频、最长 60s、录制中有计时与红点、退出应用自动停）；帧宽 >1280 自动下采样控制体积
+- 实测（隐藏窗口 Electron 验证）：8 帧 → `video/webm;codecs=vp9`，EBML 魔数正确；`console-message` 结构化签名与旧签名都覆盖
+
+### Added（预览 · Agent 驱动 + 版式还原）
+- **Agent 能操作预览页**：普通（非 Mission）ACP run 也会挂 `cockpit_browser` MCP（`electron/browser-mcp-bridge.mjs` + `electron/browser-tools.mjs`），工具：`browser_state / open / read / click / type / wait / screenshot / back / forward / reload`。只作用于「用户正看着的那个预览页」（渲染层 `preview:active` 上报 + `guestOf` 校验必须是 webview guest），URL 只收 http/https/file，点击走真实鼠标事件、输入走 `Input.insertText` 且未落地时回落 setter + `input` 事件（React 受控组件可用）；每次 run 一个随机 token，run 结束回收。设置 → 预览与元素 → 「Agent 可操作预览」可整体关掉
+- **pptx / doc / odt 版式还原**：检测本机 LibreOffice，`soffice --headless --convert-to pdf` 后交给内置 PDF 阅读器，按 `路径+mtime+size` 缓存到 `userData/doc-preview/`；没装 LibreOffice 自动回落 officeparser 抽文本（并提示「装 LibreOffice 可看版式」），转换失败不报错卡住
+- **预览标签上限 3 → 6**（`TerminalPanel`），给「多个页面同时开着对照」留出空间
+- 新增 `verify:browser-tools`（5 项，含 black-box 起 bridge 子进程验证 MCP 协议）；`verify:preview-doc` 增加 LibreOffice 转换 + 缓存命中用例
+
+### Added（预览 · 对齐工作区浏览器：登录态 / 站点权限 / 视口 / 文档）
+- **预览会话持久化**：`partition` 从内存的 `preview` 改为 `persist:preview`，预览页登录态跨重启保留；设置页新增「忽略证书校验」，自签名 https 的 dev server 不再只能看到证书错误页
+- **OAuth / 登录弹窗**：`setWindowOpenHandler` 从一律拒绝改为放行 http(s)，子窗口共用同一会话、无 preload / 无 Node —— 需要登录的站点（GitHub / Google 登录）真正可用
+- **站点权限**：`configurePreviewSession()` 接入 `setPermissionRequestHandler` / `setPermissionCheckHandler`；摄像头 / 麦克风 / 位置 / 通知 / 读剪贴板 / MIDI / 跨站存储按站点授权，全屏与写剪贴板直接给，USB / 串口 / 蓝牙 / 屏幕共享明确拒绝（没有选择器 UI 就不假装允许）；被拒时预览顶部出现「允许并刷新」，设置页可撤销（`previewPermissionSites`）
+- **自由尺寸视口**：原来只有「自适应 / 834 / 390」三个宽度，现在可填任意 宽 × 高（120–4000）+ 预设 + 「适应窗口」；高度也生效，不再只能调宽度
+- **文档预览**：`.docx`（mammoth）、`.xlsx/.xlsm/.xls/.ods`（SheetJS → 表格，12 sheet × 400 行 × 60 列截断）、`.pptx/.doc/.odt/…`（officeparser → 文本）统一走 `files:previewDoc`，渲染层再过 DOMPurify；以前这些格式只能看到「二进制，预览不支持」
+- 新增 `verify:preview-permissions`（9 项）与 `verify:preview-doc`（6 项，含现造 docx/xlsx 夹具）；`verify:preview-format` 增加 `DOC_EXT` 与主进程 `officeKind` 的一致性校验
+
+### Fixed（预览 · 文件格式兼容）
+- **图片 / 音视频 / PDF 走 webview 原生渲染**：以前 `.mp4` `.mp3` `.pdf` `.ico` `.bmp` `.avif` 都被按 UTF-8 读成乱码塞进 `<pre>`；现在统一由 Chromium 画（音视频带播放器），并且不再受「2MB 文本上限」误伤（以前 3MB 的 JPG 会先判成「太大」）
+- **二进制不再当文本**：`files:read` 先做 NUL 字节 / 控制字符占比判定，`.docx` `.xlsx` `.zip` `.woff` `.db` `.wasm` 直接给「不支持预览 + 用 Finder 打开」的原因，不再把二进制灌进 DOM
+- **文本编码不再只有 UTF-8**：严格 UTF-8 → BOM 的 UTF-16LE/BE → GB18030 兜底；按 GB18030 解码时顶部明确提示「保存会写成 UTF-8」；实在解不出来才判二进制
+- **`file://` 地址修正**：`encodeURI` 不转义 `#` / `?`，文件名带这两个字符时预览直接空白；改为逐段 `encodeURIComponent`（同时处理 Windows 盘符 `file:///C:/…` 与 UNC `file://server/share`）
+- **口径唯一**：扩展名清单收敛到 `electron/file-kinds.mjs`，`FileVisual.tsx` 的图标清单与之对齐（以前 `.ico/.bmp` 显示图片图标、预览却是乱码），`npm run verify:preview-format` 校验两处不漂移
+
+### Added（预览 · 远端主机的 dev server 也能打开）
+- **预览跟随 Agent 的运行位置**：当前任务跑在 `kind=ssh` 的主机上时，预览标签自动用 `ssh -L` 把远端端口映射到本机回环（`127.0.0.1:<随机端口>` → 远端 `127.0.0.1:<端口>`），不再要求用户自己先 `ssh -L` 或手动填一个多半连不上的远端 IP
+- **地址栏仍然是远端地址**：`PreviewSurface` 只把隧道地址交给 webview，地址栏 / 「系统浏览器打开」/ 拾取生成的 `ElementContext.url` 都映射回远端原始地址；元素源码也用远端 workdir 相对化（`src/App.tsx:42`），不会把 `127.0.0.1:随机端口` 写进 prompt
+- **只建必要的隧道**：回环 / 内网 / mDNS / 该主机自己的地址才走隧道，公网地址直接加载；同一 `主机 + 目标端口` 复用一条（引用计数），换地址 / 关标签 / 退出应用都会释放，监听只绑 `127.0.0.1`
+- **失败说人话**：`sshHint()` 把 stderr 翻成「免密未配置 / 主机名解析失败 / SSH 连不上 / 远端端口没服务」；页面级 `ERR_CONNECTION_REFUSED` 补一句「隧道已建，但远端该端口没服务」；隧道中途断开通过 `preview:tunnel:closed` 回到预览区显示原因
+- 新增 `electron/preview-tunnel.mjs`（不依赖 electron，可单测）+ `npm run verify:preview-tunnel`；实现见 `docs/arch/ARCH-ui-context.md` 2.3
+
+### Added（内容 · 抖音介绍视频）
+- **按 WorkBuddy 定稿的 11 段第一人称脚本重做**：热点开场（5 个 Agent 上限）→ 我也是这样 → 我写了个东西 → 派活 / 分工 / 场景 / 知识 / 记忆 / 画像 → 五个难点 → 开源；成片约 **60s**、1080×1920、30fps
+- **视频生成器**：`scripts/video/`（`scenes.cjs` 11 个场景 / `stage.css` 舞台 / `tts.cjs` 分段合成 / `render-douyin.cjs` 时间线 → Electron 逐帧截图 → ffmpeg / `voiceover.md` + `storyboard.md`）；字幕烧进画面，避开抖音底部 400px / 右侧 120px 安全区
+- **配音**：改用 Edge 神经语音 `zh-CN-XiaoxiaoNeural`（`rate +30%` / `pitch -2Hz`），更柔和、现代；后期加轻 EQ / 压缩 / 短空间感。火山引擎适配器仍就绪（`VOLC_TTS_APPID / TOKEN / CLUSTER / VOICE`，`TTS_ENGINE=volcengine`）；Pi Agent 的 `models.json` 里 volcengine 是 **Ark plan 网关**，不含 TTS
+- **音乐**：`scripts/video/music.cjs` 纯合成 96 BPM 铺底（Am7–Fmaj7–Cmaj7–G6），人声 sidechain 自动让位，无第三方版权素材；静音版仍保留，方便抖音加热门音乐
+- **去个人内容**：记忆 / 画像两段不再用真实截图，改成纯 HTML 合成卡片（`示例数据` / `示例人物`），视频里不含真实联系人、真实笔记、本地路径
+- **横版 / GitHub Pages**：`--wide` 输出 1920×1080 横版，`publish-web.cjs` 压成 1600×900 / 4.5MB，落到 `public/video/`；Pages 首页新增 `#video` 区块（`<video controls poster>`），工作流监听 `public/video/**`
+- **产物**：竖版配音 / 静音 + 横版 1920×1080 + Pages 1600×900 + 封面 / 海报；母片在 `.preview/douyin*`（gitignore），Pages 版入库
+
 ### Added（文档 · Wiki 与 Pages）
 - **三篇新 Wiki 页**：`场景与办公室`（状态映射 / 三套模板 / 动效 / 明确未做）、`记忆与 Dream`（L1–L4、四种「忘」、打分注入）、`知识库`（解析路由 / 摄入状态机 / 混合检索 / 引用）；同时补了 `office` / `memory` 两段可播放流程图
 - **首页与架构页对齐现在的导航**：导航改为 工作区 / 场景 / 项目 / 统计 / 主机 / Git / 知识库 / 记忆 / 人物 / 说明 / 设置；架构页新增「三套库」（`harness.db` / `kb.db` / `mem.db` / `persona.db`）与对应代码入口
@@ -24,6 +351,8 @@
 - **航母接入 three.js 3D 舞台**：参考 `docs/prototype/carrier-3d.js`，`prefs.template=carrier` 时渲染福建舰甲板、海面 / 夕阳 / 舰载机 / 舰岛 / 升降机 / 着舰道
 - **状态映射沿用现有字段**：弹射位 = 并发 `run`，着舰道 = `review / approval` 串行，失败 = 复飞，待命 = 升降机 / 停机区，主控 = 甲板弹射官；姓名牌 + 引线投影定位，点开复用同一个 Inspector
 - 角色用舰载机（`j15 / j35`）表示，颜色 / 环 / 姓名牌跟随 `tone`；动效档位 / 走位时长 / reduced-motion 生效；光照跟随应用主题
+- **电磁弹射起飞动画**：`run` 开始时沿弹射位做「张紧 → 弹射 → 爬升」，JBD 抬起、尾焰、甲板蒸汽和轻微镜头震动；起飞后保持空中待命，状态变化时再降落到对应甲板位。舞台头新增「演一遍弹射」按钮
+- **起飞镜头**：镜头从总览平滑推到弹射位侧后方，弹射时收紧 FOV 并跟拍；起飞后不切回总览，而是侧后方跟拍 + 缓慢后拉，把航母留在画面里，再回总览
 - 新增 `src/office/Carrier3D.tsx` + `src/office/carrier-scene.ts`，按需加载的 3D chunk
 
 ### Added（场景 · 作战室 3D 舞台）
